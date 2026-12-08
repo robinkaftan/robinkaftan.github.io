@@ -1,0 +1,97 @@
+{
+    "home.html": {
+        "title": "Home",
+        "tree": []
+    },
+    "about.html": {
+        "title": "About",
+        "tree": []
+    },
+    "404.html": {
+        "title": "..?",
+        "tree": []
+    },
+    "contact.html": {
+        "title": "Contact",
+        "tree": []
+    },
+    "settings.html": {
+        "title": "Settings",
+        "tree": []
+    },
+    "projects.html": {
+        "title": "Projects",
+        "tree": [
+            {
+                "label": "macos-button-pull",
+                "href": "#macos-button-pull",
+                "clickable": true,
+                "children": [
+                    {
+                        "label": "View Website",
+                        "href": "https://robinkaftan.github.io/macos-button-pull",
+                        "target": "_blank",
+                        "clickable": true
+                    },
+                    {
+                        "label": "View GitHub",
+                        "href": "https://github.com/robinkaftan/macos-button-pull",
+                        "target": "_blank",
+                        "clickable": true
+                    }
+                ]
+            },
+            {
+                "label": "sandysite",
+                "href": "#sandysite",
+                "clickable": true,
+                "children": [
+                    {
+                        "label": "View Website",
+                        "href": "https://robinkaftan.github.io/sandysite",
+                        "target": "_blank",
+                        "clickable": true
+                    }
+                ]
+            },
+            {
+                "label": "rememberer",
+                "href": "#rememberer",
+                "clickable": true,
+                "children": [
+                    {
+                        "label": "View GitHub",
+                        "href": "https://github.com/robinkaftan/rememberer",
+                        "target": "_blank",
+                        "clickable": true
+                    },
+                    {
+                        "label": "View Website",
+                        "href": "https://robinkaftan.github.io/rememberer",
+                        "target": "_blank",
+                        "clickable": true
+                    }
+                ]
+            },
+            {
+                "label": "chatsysv2",
+                "href": "#chatsysv2",
+                "clickable": true,
+                "children": [
+                    {
+                        "label": "View GitHub",
+                        "href": "https://github.com/robinkaftan/chatsysv2",
+                        "target": "_blank",
+                        "clickable": true
+                    },
+                    {
+                        "label": "View Website",
+                        "href": "https://robinkaftan.github.io/chatsysv2",
+                        "target": "_blank",
+                        "clickable": true
+                    }
+                ]
+            }
+        ]
+    }
+}

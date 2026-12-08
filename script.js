@@ -8,6 +8,205 @@ const applyTheme = (theme) => {
 
 let activeHighlightedElement = null;
 let isReadAloudEnabled = false;
+let pageDataCache = null;
+
+const loadPageData = async () => {
+    if (pageDataCache) return pageDataCache;
+    try {
+        const res = await fetch("./pagedata.json", { cache: "no-cache" });
+        if (!res.ok) return {};
+        pageDataCache = await res.json();
+        return pageDataCache;
+    } catch (e) {
+        return {};
+    }
+};
+
+const toSlug = (str) => {
+    return String(str || "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+};
+
+const navigateToPage = (targetUrl) => {
+    if (!targetUrl) return;
+    if (targetUrl.startsWith("#")) {
+        const targetId = targetUrl.slice(1);
+        const iframe = document.querySelector("iframe[name='mainframe']");
+        try {
+            const el = iframe && iframe.contentDocument
+                ? iframe.contentDocument.getElementById(targetId)
+                : document.getElementById(targetId);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (e) { }
+        return;
+    }
+
+    applySidebarForPage(targetUrl);
+    const iframe = document.querySelector("iframe[name='mainframe']");
+    if (!iframe) return;
+    if (iframe.getAttribute("src") === targetUrl) return;
+
+    iframe.classList.add("fade-out");
+    setTimeout(() => {
+        iframe.src = targetUrl;
+        iframe.onload = () => {
+            iframe.classList.remove("fade-out");
+            try {
+                const currentTheme = localStorage.getItem("theme") || "";
+                iframe.contentWindow.document.body.className = currentTheme;
+                if (isReadAloudEnabled) {
+                    iframe.contentWindow.postMessage({ type: "SET_READ_ALOUD", active: true }, "*");
+                }
+            } catch (e) { }
+        };
+    }, 150);
+};
+
+const openLinkTarget = (href, target = "mainframe") => {
+    if (!href) return;
+    if (href.startsWith("#")) {
+        const targetId = href.slice(1);
+        const iframe = document.querySelector("iframe[name='mainframe']");
+        try {
+            const el = iframe && iframe.contentDocument
+                ? iframe.contentDocument.getElementById(targetId)
+                : document.getElementById(targetId);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (e) { }
+        return;
+    }
+    if (target === "_blank") {
+        window.open(href, "_blank", "noopener,noreferrer");
+        return;
+    }
+    if (target === "_top" || target === "_self") {
+        window.top.location.href = href;
+        return;
+    }
+    navigateToPage(href);
+};
+
+const renderTreeNodes = (nodes) => {
+    const fragment = document.createDocumentFragment();
+    if (!Array.isArray(nodes)) return fragment;
+
+    nodes.forEach(node => {
+        const li = document.createElement("li");
+        if (typeof node === "string") {
+            li.textContent = node;
+            li.id = toSlug(node);
+            fragment.appendChild(li);
+            return;
+        }
+
+        const label = node.label || "";
+        const slug = toSlug(label);
+        if (slug) li.id = slug;
+
+        const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+        if (hasChildren || node.clickable || node.href) {
+            const a = document.createElement("a");
+            a.textContent = label;
+            if (node.clickable) a.classList.add("clickable");
+            if (node.href) {
+                a.setAttribute("href", node.href);
+                if (node.target) a.setAttribute("target", node.target);
+                a.addEventListener("click", (e) => {
+                    if (node.target === "_blank") return;
+                    e.preventDefault();
+                    openLinkTarget(node.href, node.target || "mainframe");
+                });
+            } else if (slug) {
+                a.setAttribute("href", `#${slug}`);
+                a.addEventListener("click", (e) => {
+                    e.preventDefault();
+                    openLinkTarget(`#${slug}`);
+                });
+            }
+            li.appendChild(a);
+        } else {
+            li.textContent = label;
+        }
+
+        if (hasChildren) {
+            const childUl = document.createElement("ul");
+            childUl.appendChild(renderTreeNodes(node.children));
+            li.appendChild(childUl);
+        }
+
+        fragment.appendChild(li);
+    });
+
+    return fragment;
+};
+
+const bindPageNameJump = (pageNameEl, data, cleanPath, pageEntry) => {
+    if (!pageNameEl) return;
+    pageNameEl.style.cursor = "pointer";
+    pageNameEl.onclick = (e) => {
+        e.preventDefault();
+        const dest = (pageEntry && (pageEntry.redirect || pageEntry.href)) || cleanPath;
+        if (!dest) return;
+        if (dest.startsWith("http://") || dest.startsWith("https://")) {
+            openLinkTarget(dest, (pageEntry && pageEntry.target) || "_blank");
+        } else if (dest.endsWith(".html")) {
+            navigateToPage(dest);
+        } else {
+            applySidebarForPage(dest);
+        }
+    };
+};
+
+const applySidebarForPage = async (pagePath, depth = 0) => {
+    if (depth > 8) return;
+    const data = await loadPageData();
+    const cleanPath = (pagePath || "").split("?")[0].split("#")[0].replace(/^\.\//, "");
+    const pageEntry = data[cleanPath] || data[pagePath] || null;
+
+    if (pageEntry && pageEntry.redirect) {
+        await applySidebarForPage(pageEntry.redirect, depth + 1);
+        return;
+    }
+
+    const pageNameEl = document.getElementById("pageName");
+    const treeListEl = document.querySelector(".sidebar .tree-list");
+    const targets = [pageNameEl, treeListEl].filter(Boolean);
+
+    targets.forEach(el => {
+        el.style.transition = "opacity 150ms ease";
+        el.style.opacity = "0";
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 150));
+
+    if (pageEntry) {
+        if (pageNameEl && pageEntry.title) {
+            pageNameEl.textContent = pageEntry.title;
+        }
+        if (treeListEl) {
+            treeListEl.innerHTML = "";
+            if (Array.isArray(pageEntry.tree) && pageEntry.tree.length > 0) {
+                treeListEl.appendChild(renderTreeNodes(pageEntry.tree));
+            }
+        }
+    } else if (pageNameEl) {
+        const fallbackTitle = cleanPath.replace(/\.html$/i, "");
+        if (fallbackTitle) {
+            pageNameEl.textContent = fallbackTitle.charAt(0).toUpperCase() + fallbackTitle.slice(1);
+        }
+    }
+
+    bindPageNameJump(pageNameEl, data, cleanPath, pageEntry);
+
+    requestAnimationFrame(() => {
+        targets.forEach(el => {
+            el.style.opacity = "1";
+        });
+    });
+};
 
 const stopReading = () => {
     if (window.speechSynthesis) {
@@ -190,6 +389,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const currentTheme = localStorage.getItem("theme") || "";
     applyTheme(currentTheme);
     setupCoolArtHdr();
+
+    const iframeEl = document.querySelector("iframe[name='mainframe']");
+    if (iframeEl) {
+        applySidebarForPage(iframeEl.getAttribute("src") || "home.html");
+    } else {
+        applySidebarForPage("home.html");
+    }
 
     const isMobileSwipeViewport = () => window.matchMedia("(max-width: 767.98px)").matches && window.innerWidth < 768;
 
@@ -417,27 +623,12 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
     const navLinks = document.querySelectorAll(".nav-link");
-    const iframe = document.querySelector("iframe[name='mainframe']");
-    if (navLinks.length && iframe) {
+    if (navLinks.length) {
         navLinks.forEach(link => {
             link.addEventListener("click", (e) => {
                 e.preventDefault();
                 const targetUrl = link.getAttribute("href");
-                if (iframe.getAttribute("src") === targetUrl) return;
-                iframe.classList.add("fade-out");
-                setTimeout(() => {
-                    iframe.src = targetUrl;
-                    iframe.onload = () => {
-                        iframe.classList.remove("fade-out");
-                        try {
-                            const currentTheme = localStorage.getItem("theme") || "";
-                            iframe.contentWindow.document.body.className = currentTheme;
-                            if (isReadAloudEnabled) {
-                                iframe.contentWindow.postMessage({ type: "SET_READ_ALOUD", active: true }, "*");
-                            }
-                        } catch (e) { }
-                    };
-                }, 150);
+                navigateToPage(targetUrl);
             });
         });
     }
